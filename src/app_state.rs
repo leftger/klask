@@ -1,5 +1,8 @@
 use crate::{arg_state::ArgState, settings::Localization};
-use clap::Command;
+#[cfg(feature = "clap3")]
+use clap3::Command;
+#[cfg(feature = "clap4")]
+use clap4::Command;
 use eframe::egui::{widgets::Widget, Grid, Response, Ui};
 use inflector::Inflector;
 use std::collections::BTreeMap;
@@ -29,7 +32,7 @@ impl<'s> AppState<'s> {
 
         AppState {
             id: Uuid::new_v4(),
-            about: app.get_about().map(String::from),
+            about: app.get_about().map(|s| s.to_string()),
             args,
             subcommands,
             current: app

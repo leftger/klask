@@ -1,4 +1,8 @@
 //! Showcases additional input options
+#[cfg(feature = "clap3")]
+extern crate clap3 as clap;
+#[cfg(feature = "clap4")]
+extern crate clap4 as clap;
 use clap::Parser;
 use klask::Settings;
 use std::io::{stdin, Read};

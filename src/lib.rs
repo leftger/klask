@@ -6,22 +6,26 @@
 //!
 //! For example
 //! ```no_run
-//! # use clap::{App, Arg};
+//! # #[cfg(feature = "clap3")] extern crate clap3 as clap;
+//! # #[cfg(feature = "clap4")] extern crate clap4 as clap;
+//! # use clap::{Command, Arg};
 //! # use klask::Settings;
 //! fn main() {
-//!     let app = App::new("Example").arg(Arg::new("debug").short('d'));
+//!     let app = Command::new("Example").arg(Arg::new("debug").short('d'));
 //!     klask::run_app(app, Settings::default(), |matches| {
-//!        println!("{}", matches.is_present("debug"))
+//!        println!("{}", matches.contains_id("debug"))
 //!     });
 //! }
 //! ```
 //! corresponds to
 //! ```no_run
-//! # use clap::{App, Arg};
+//! # #[cfg(feature = "clap3")] extern crate clap3 as clap;
+//! # #[cfg(feature = "clap4")] extern crate clap4 as clap;
+//! # use clap::{Command, Arg};
 //! fn main() {
-//!     let app = App::new("Example").arg(Arg::new("debug").short('d'));
+//!     let app = Command::new("Example").arg(Arg::new("debug").short('d'));
 //!     let matches = app.get_matches();
-//!     println!("{}", matches.is_present("debug"))
+//!     println!("{}", matches.contains_id("debug"))
 //! }
 //! ```
 //!
@@ -40,7 +44,6 @@ mod settings;
 
 use app_state::AppState;
 use child_app::{ChildApp, StdinType};
-use clap::{ArgMatches, Command, FromArgMatches, IntoApp};
 use eframe::{
     egui::{self, Button, Color32, Context, FontData, FontDefinitions, Grid, Style, TextEdit, Ui},
     CreationContext, Frame,
@@ -54,67 +57,79 @@ use std::{borrow::Cow, hash::Hash};
 
 const CHILD_APP_ENV_VAR: &str = "KLASK_CHILD_APP";
 
+macro_rules! run_app_body {
+    ($app:expr, $settings:expr, $f:expr) => {{
+        let app = $app;
+        let settings = $settings;
+        let f = $f;
+        if std::env::var(CHILD_APP_ENV_VAR).is_ok() {
+            std::env::remove_var(CHILD_APP_ENV_VAR);
+
+            let matches = app
+                .try_get_matches()
+                .expect("Internal error, arguments should've been verified by the GUI app");
+
+            f(&matches);
+        } else {
+            // During validation we don't pass in a binary name
+            #[cfg(feature = "clap3")]
+            let app = app.setting(clap3::AppSettings::NoBinaryName);
+            #[cfg(feature = "clap4")]
+            let app = app.no_binary_name(true);
+            let app_name = app.get_name().to_string();
+
+            // eframe::run_native requires that Box::new(klask) has 'static
+            // lifetime, so we must leak here. But it never returns (return value !)
+            // so it should be ok.
+            let localization = Box::leak(Box::new(settings.localization));
+
+            let mut klask = Klask {
+                state: AppState::new(&app, localization),
+                tab: Tab::Arguments,
+                env: settings.enable_env.map(|desc| (desc, vec![])),
+                stdin: settings
+                    .enable_stdin
+                    .map(|desc| (desc, StdinType::Text(String::new()))),
+                working_dir: settings
+                    .enable_working_dir
+                    .map(|desc| (desc, String::new())),
+                output: Output::None,
+                app,
+                custom_font: settings.custom_font,
+                localization,
+                style: settings.style,
+            };
+            let native_options = eframe::NativeOptions::default();
+            eframe::run_native(
+                app_name.as_str(),
+                native_options,
+                Box::new(|cc| {
+                    klask.setup(cc);
+                    Box::new(klask)
+                }),
+            );
+        }
+    }};
+}
+
 /// Call with an [`App`] and a closure that contains the code that would normally be in `main`.
-/// ```no_run
-/// # use clap::{App, Arg};
-/// # use klask::Settings;
-/// let app = App::new("Example").arg(Arg::new("debug").short('d'));
+#[cfg(feature = "clap3")]
+pub fn run_app(app: clap3::Command<'static>, settings: Settings, f: impl FnOnce(&clap3::ArgMatches)) {
+    run_app_body!(app, settings, f)
+}
 
-/// klask::run_app(app, Settings::default(), |matches| {
-///    println!("{}", matches.is_present("debug"))
-/// });
-/// ```
-pub fn run_app(app: Command<'static>, settings: Settings, f: impl FnOnce(&ArgMatches)) {
-    if std::env::var(CHILD_APP_ENV_VAR).is_ok() {
-        std::env::remove_var(CHILD_APP_ENV_VAR);
-
-        let matches = app
-            .try_get_matches()
-            .expect("Internal error, arguments should've been verified by the GUI app");
-
-        f(&matches);
-    } else {
-        // During validation we don't pass in a binary name
-        let app = app.setting(clap::AppSettings::NoBinaryName);
-        let app_name = app.get_name().to_string();
-
-        // eframe::run_native requires that Box::new(klask) has 'static
-        // lifetime, so we must leak here. But it never returns (return value !)
-        // so it should be ok.
-        let localization = Box::leak(Box::new(settings.localization));
-
-        let mut klask = Klask {
-            state: AppState::new(&app, localization),
-            tab: Tab::Arguments,
-            env: settings.enable_env.map(|desc| (desc, vec![])),
-            stdin: settings
-                .enable_stdin
-                .map(|desc| (desc, StdinType::Text(String::new()))),
-            working_dir: settings
-                .enable_working_dir
-                .map(|desc| (desc, String::new())),
-            output: Output::None,
-            app,
-            custom_font: settings.custom_font,
-            localization,
-            style: settings.style,
-        };
-        let native_options = eframe::NativeOptions::default();
-        eframe::run_native(
-            app_name.as_str(),
-            native_options,
-            Box::new(|cc| {
-                klask.setup(cc);
-                Box::new(klask)
-            }),
-        );
-    }
+/// Call with an [`App`] and a closure that contains the code that would normally be in `main`.
+#[cfg(feature = "clap4")]
+pub fn run_app(app: clap4::Command, settings: Settings, f: impl FnOnce(&clap4::ArgMatches)) {
+    run_app_body!(app, settings, f)
 }
 
 /// Can be used with a struct deriving [`clap::Clap`]. Call with a closure that contains the code that would normally be in `main`.
 /// It's just a wrapper over [`run_app`].
 /// ```no_run
-/// # use clap::{App, Arg, Parser};
+/// # #[cfg(feature = "clap3")] extern crate clap3 as clap;
+/// # #[cfg(feature = "clap4")] extern crate clap4 as clap;
+/// # use clap::Parser;
 /// # use klask::Settings;
 /// #[derive(Parser)]
 /// struct Example {
@@ -126,9 +141,24 @@ pub fn run_app(app: Command<'static>, settings: Settings, f: impl FnOnce(&ArgMat
 ///     println!("{}", example.debug);
 /// });
 /// ```
+#[cfg(feature = "clap3")]
 pub fn run_derived<C, F>(settings: Settings, f: F)
 where
-    C: IntoApp + FromArgMatches,
+    C: clap3::IntoApp + clap3::FromArgMatches,
+    F: FnOnce(C),
+{
+    run_app(C::command(), settings, |m| {
+        let matches = C::from_arg_matches(m)
+            .expect("Internal error, C::from_arg_matches should always succeed");
+        f(matches);
+    });
+}
+
+/// Can be used with a struct deriving `Parser` (clap v4). It's just a wrapper over [`run_app`].
+#[cfg(feature = "clap4")]
+pub fn run_derived<C, F>(settings: Settings, f: F)
+where
+    C: clap4::CommandFactory + clap4::FromArgMatches,
     F: FnOnce(C),
 {
     run_app(C::command(), settings, |m| {
@@ -151,7 +181,10 @@ struct Klask<'s> {
     output: Output,
     // This isn't a generic lifetime because eframe::run_native() requires
     // a 'static lifetime because boxed trait objects default to 'static
-    app: Command<'static>,
+    #[cfg(feature = "clap3")]
+    app: clap3::Command<'static>,
+    #[cfg(feature = "clap4")]
+    app: clap4::Command,
 
     custom_font: Option<Cow<'static, [u8]>>,
     localization: &'s Localization,

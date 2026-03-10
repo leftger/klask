@@ -1,10 +1,14 @@
-use clap::App;
+#[cfg(feature = "clap3")]
+extern crate clap3 as clap;
+#[cfg(feature = "clap4")]
+extern crate clap4 as clap;
+use clap::Command;
 use klask::Settings;
 use std::thread;
 use std::time::Duration;
 
 fn main() {
-    klask::run_app(App::new("Progress bars"), Settings::default(), |_| {
+    klask::run_app(Command::new("Progress bars"), Settings::default(), |_| {
         const MAX: u64 = 100;
 
         for i in 0..=MAX {

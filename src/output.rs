@@ -15,10 +15,12 @@ use std::io::Write;
 /// If the description is not static or you need to use the same description
 /// multiple times, use [`progress_bar_with_id`].
 /// ```no_run
-/// # use clap::{App, Arg};
+/// # #[cfg(feature = "clap3")] extern crate clap3 as clap;
+/// # #[cfg(feature = "clap4")] extern crate clap4 as clap;
+/// # use clap::Command;
 /// # use klask::Settings;
 /// fn main() {
-///     klask::run_app(App::new("Example"), Settings::default(), |matches| {
+///     klask::run_app(Command::new("Example"), Settings::default(), |_matches| {
 ///         for i in 0..=100 {
 ///             klask::output::progress_bar("Static description", i as f32 / 100.0);
 ///         }
@@ -35,10 +37,12 @@ pub fn progress_bar(description: &str, value: f32) {
 /// Value is a f32 between 0 and 1.
 /// Id is any hashable value that uniquely identifies a progress bar.
 /// ```no_run
-/// # use clap::{App, Arg};
+/// # #[cfg(feature = "clap3")] extern crate clap3 as clap;
+/// # #[cfg(feature = "clap4")] extern crate clap4 as clap;
+/// # use clap::Command;
 /// # use klask::Settings;
 /// fn main() {
-///     klask::run_app(App::new("Example"), Settings::default(), |matches| {
+///     klask::run_app(Command::new("Example"), Settings::default(), |_matches| {
 ///         for i in 0..=100 {
 ///             klask::output::progress_bar_with_id(
 ///                 "Progress",

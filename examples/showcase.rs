@@ -1,5 +1,9 @@
 //! Showcases clap parsing and different widgets
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(feature = "clap3")]
+extern crate clap3 as clap;
+#[cfg(feature = "clap4")]
+extern crate clap4 as clap;
 use clap::{Parser, ValueHint};
 use klask::Settings;
 use std::path::PathBuf;

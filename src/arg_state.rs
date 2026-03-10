@@ -1,5 +1,8 @@
 use crate::{settings::Localization, Klask};
-use clap::{Arg, ValueHint};
+#[cfg(feature = "clap3")]
+use clap3::{Arg, ValueHint};
+#[cfg(feature = "clap4")]
+use clap4::{Arg, ArgAction, ValueHint};
 use eframe::egui::{widgets::Widget, ComboBox, Response, TextEdit, Ui};
 use inflector::Inflector;
 use rfd::FileDialog;
@@ -42,21 +45,40 @@ pub enum ArgKind {
 
 impl<'s> ArgState<'s> {
     pub fn new(arg: &Arg, localization: &'s Localization) -> Self {
-        let kind = if arg.is_takes_value_set() {
+        #[cfg(feature = "clap3")]
+        let takes_value = arg.is_takes_value_set();
+        #[cfg(feature = "clap4")]
+        let takes_value = matches!(arg.get_action(), ArgAction::Set | ArgAction::Append);
+
+        let kind = if takes_value {
             let mut default = arg
                 .get_default_values()
                 .iter()
                 .map(|s| s.to_string_lossy().into_owned());
 
-            let possible = arg
+            #[cfg(feature = "clap3")]
+            let possible: Vec<String> = arg
                 .get_possible_values()
                 .unwrap_or_default()
                 .iter()
                 .map(|v| v.get_name().to_string())
                 .collect();
+            #[cfg(feature = "clap4")]
+            let possible: Vec<String> = arg
+                .get_possible_values()
+                .iter()
+                .map(|v| v.get_name().to_string())
+                .collect();
 
+            #[cfg(feature = "clap3")]
             let multiple_values = arg.is_multiple_values_set();
+            #[cfg(feature = "clap4")]
+            let multiple_values = false;
+
+            #[cfg(feature = "clap3")]
             let multiple_occurrences = arg.is_multiple_occurrences_set();
+            #[cfg(feature = "clap4")]
+            let multiple_occurrences = matches!(arg.get_action(), ArgAction::Append);
 
             if multiple_occurrences | multiple_values {
                 ArgKind::MultipleStrings {
@@ -65,9 +87,15 @@ impl<'s> ArgState<'s> {
                     possible,
                     multiple_values,
                     multiple_occurrences,
+                    #[cfg(feature = "clap3")]
                     use_delimiter: arg.is_use_value_delimiter_set()
                         | arg.is_require_value_delimiter_set(),
+                    #[cfg(feature = "clap4")]
+                    use_delimiter: arg.get_value_delimiter().is_some(),
+                    #[cfg(feature = "clap3")]
                     req_delimiter: arg.is_require_value_delimiter_set(),
+                    #[cfg(feature = "clap4")]
+                    req_delimiter: false,
                     value_hint: arg.get_value_hint(),
                 }
             } else {
@@ -78,10 +106,17 @@ impl<'s> ArgState<'s> {
                     value_hint: arg.get_value_hint(),
                 }
             }
-        } else if arg.is_multiple_occurrences_set() {
-            ArgKind::Occurences(0)
         } else {
-            ArgKind::Bool(false)
+            #[cfg(feature = "clap3")]
+            let is_occurrences = arg.is_multiple_occurrences_set();
+            #[cfg(feature = "clap4")]
+            let is_occurrences = matches!(arg.get_action(), ArgAction::Count);
+
+            if is_occurrences {
+                ArgKind::Occurences(0)
+            } else {
+                ArgKind::Bool(false)
+            }
         };
 
         Self {
@@ -96,7 +131,10 @@ impl<'s> ArgState<'s> {
                 .or_else(|| arg.get_help().map(ToString::to_string)),
             optional: !arg.is_required_set(),
             use_equals: arg.is_require_equals_set(),
+            #[cfg(feature = "clap3")]
             forbid_empty: arg.is_forbid_empty_values_set(),
+            #[cfg(feature = "clap4")]
+            forbid_empty: false,
             kind,
             validation_error: None,
             localization,
